@@ -1,0 +1,6 @@
+Запрос пользователя:
+Добавь переменную с квадратом числа
+
+Ожидаемый ответ:
+
+{"num": "lua{return tonumber('5')}lua", "squared": "lua{local n = tonumber('5')\\nreturn n * n}lua"}""

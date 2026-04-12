@@ -1,0 +1,89 @@
+Запрос пользователя:
+Преобразуй время из формата 'YYYYMMDD' и 'HHMMSS' в строку в формате ISO 8601 с использованием Lua. Пример в
+
+{
+  "wf": {
+    "vars": {
+      "json": {
+        "IDOC": {
+          "ZCDF_HEAD": {
+            "DELIVERY": "123456789",
+            "SUBJECT": "Order Confirmation",
+            "DATUM": "20231015",
+            "TIME": "153000",
+            "STATUS": "Confirmed",
+            "ROUTE": "Route 66",
+            "ROUTE_TXT": "Main Distribution Route",
+            "ZCDF_PACKAGES": [
+              {
+                "id": "PKG001",
+                "number": "EXIDV001",
+                "weight": "10",
+                "volume": "50",
+                "length": "100",
+                "width": "50",
+                "height": "30",
+                "items": [
+                  {
+                    "sku": "SKU001",
+                    "externalId": "MAT001",
+                    "quantity": "5",
+                    "weight": "2"
+                  },
+                  {
+                    "sku": "SKU002",
+                    "externalId": "MAT002",
+                    "quantity": "3",
+                    "weight": "1"
+                  }
+                ]
+              },
+              {
+                "id": "PKG002",
+                "number": "EXIDV002",
+                "weight": "20",
+                "volume": "60",
+                "length": "120",
+                "width": "60",
+                "height": "40",
+                "items": [
+                  {
+                    "sku": "SKU003",
+                    "externalId": "MAT003",
+                    "quantity": "10",
+                    "weight": "2"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
+
+Ожидаемый ответ:
+
+DATUM = wf.vars.json.IDOC.ZCDF_HEAD.DATUM
+TIME = wf.vars.json.IDOC.ZCDF_HEAD.TIME
+
+local function safe_sub(str, start, finish)
+    local s = string.sub(str, start, math.min(finish, #str))
+    return s ~= "" and s or "00"
+end
+
+year = safe_sub(DATUM, 1, 4)
+month = safe_sub(DATUM, 5, 6)
+day = safe_sub(DATUM, 7, 8)
+hour = safe_sub(TIME, 1, 2)
+minute = safe_sub(TIME, 3, 4)
+second = safe_sub(TIME, 5, 6)
+
+iso_date = string.format(
+    '%s-%s-%sT%s:%s:%s.000000Z',
+    year, month, day,
+    hour, minute, second
+)
+
+return iso_date

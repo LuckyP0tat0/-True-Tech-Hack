@@ -4,7 +4,7 @@ import torch.nn.functional as F
 from sentence_transformers import SentenceTransformer
 
 class RAGManager:
-    def __init__(self, curriculum_path="Curriculum1", model_name="paraphrase-multilingual-MiniLM-L12-v2"):
+    def __init__(self, curriculum_path="Curriculum_PDF", model_name="paraphrase-multilingual-MiniLM-L12-v2"):
         """
         Инициализация RAG менеджера.
         Используем GPU для векторного поиска.
@@ -18,8 +18,8 @@ class RAGManager:
 
     def _load_and_embed_documents(self):
         """
-        Считываем все .luax файлы из Curriculum1, разбиваем на код и вывод,
-        вычисляем их эмбеддинги.
+        Считываем все .luax файлы из указанной директории,
+        вычисляем их эмбеддинги по верхней части (запросу).
         """
         if not os.path.exists(self.curriculum_path):
             print(f"Папка {self.curriculum_path} не найдена!")
@@ -35,7 +35,7 @@ class RAGManager:
                 with open(filepath, "r", encoding="utf-8") as f:
                     content = f.read()
                 
-                parts = content.split("<PROGRAM END>")
+                parts = content.split("Ожидаемый ответ:")
                 if len(parts) >= 1:
                     code_part = parts[0].strip()
                     output_part = parts[1].strip() if len(parts) > 1 else ""
@@ -86,22 +86,22 @@ class RAGManager:
         examples_str = ""
         for i, idx in enumerate(indices):
             doc = self.documents[idx]
-            examples_str += f"Пример {i+1} (из файла {doc['filename']}, совпадение {scores[i]:.2f}):\n"
-            examples_str += f"Код на Lua:\n```lua\n{doc['code']}\n```\n"
+            examples_str += f"--- Пример {i+1} (из файла {doc['filename']}, совпадение {scores[i]:.2f}) ---\n"
+            examples_str += f"{doc['code']}\n"
             if doc['output']:
-                examples_str += f"Ожидаемый вывод:\n{doc['output']}\n"
+                examples_str += f"\nОжидаемый ответ:\n{doc['output']}\n"
             examples_str += "\n"
             
         return examples_str
 
 if __name__ == "__main__":
     # Тестовые прогоны
-    rag = RAGManager(curriculum_path="Curriculum1")
+    rag = RAGManager(curriculum_path="Curriculum_PDF")
     
     test_queries = [
-        "напиши цикл for от 1 до 5",
-        "напиши функцию",
-        "как посчитать сумму чисел?"
+        "как мне возвести переменную во вторую степень ?",
+        "Мне нужно отсортировать элементы списка",
+        "Мне нужно получить список e-mail"
     ]
     
     for query in test_queries:
