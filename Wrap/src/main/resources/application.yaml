@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: Wrap
+
+wrap:
+  service:
+    # Перенаправляем на наш Python FastAPI (RAG + валидация) вместо Ollama напрямую
+    url: http://localhost:8000
+ports:
+  - "8000:8000"
