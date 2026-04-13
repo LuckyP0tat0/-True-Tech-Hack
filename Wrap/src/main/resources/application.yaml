@@ -4,4 +4,5 @@ spring:
 
 wrap:
   service:
-    url: http://localhost:11434
+    # Перенаправляем на наш Python-агент (порт 8000) для RAG и валидации
+    url: http://localhost:8000/api/generate
