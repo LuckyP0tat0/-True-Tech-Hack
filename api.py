@@ -95,26 +95,56 @@ def call_ollama(prompt: str, model: str = OLLAMA_MODEL) -> str:
         raise HTTPException(status_code=500, detail=f"Ошибка при обращении к Ollama: {e}")
 
 
-def validate_lua_code(code: str) -> tuple[bool, str]:
+def call_ollama_critic(user_task: str, generated_code: str, model: str = OLLAMA_MODEL) -> str:
     """
-    Простая валидация: проверяем что код содержит обёртку lua{...}lua
-    и не содержит запрещённые конструкции.
+    Агент-Критик проверяет соответствие кода правилам.
+    Возвращает текст вердикта ("ОДОБРЕНО" или список ошибок).
+    """
+    prompt = f"""
+    Ты — технический ревьюер кода Lua 5.5 для платформы MWS Octapi.
+    Твоя задача: найти нарушения правил в сгенерированном коде.
+
+    ПРАВИЛА:
+    1. Использовать только wf.vars или wf.initVariables.
+    2. Код должен быть обязательно обернут в lua{{ ... }}lua.
+    3. НИКАКИХ print() или внешних библиотек (os, io).
+    4. Использовать return для вывода результата.
+
+    ЗАДАЧА ПОЛЬЗОВАТЕЛЯ: {user_task}
+    КОД ДЛЯ ПРОВЕРКИ:
+    {generated_code}
+
+    Если код идеален и не содержит нарушений, напиши только одно слово: "ОДОБРЕНО".
+    Если есть ошибки, перечисли их кратко, чтобы программист мог исправить.
+    """
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "stream": False
+    }
+    try:
+        resp = requests.post(OLLAMA_URL, json=payload, timeout=120)
+        resp.raise_for_status()
+        return resp.json().get("response", "")
+    except Exception as e:
+        log.error(f"[Критик] Ошибка при вызове Ollama: {e}")
+        return f"Критик недоступен: {e}"
+
+def validate_lua_code(user_prompt: str, code: str) -> tuple[bool, str]:
+    """
+    Валидация через Агента-Критика.
     Возвращает (валидный, причина).
     """
     if not code or not code.strip():
         return False, "Пустой ответ от модели"
-
-    # Проверяем наличие обёртки lua{...}lua
-    if "lua{" not in code or "}lua" not in code:
-        return False, "Ответ не содержит обёртку lua{ ... }lua"
-
-    # Проверяем запрещённые конструкции
-    forbidden = ["require(", "os.", "io.", "debug.", "print("]
-    for f in forbidden:
-        if f in code:
-            return False, f"Код содержит запрещённую конструкцию: {f}"
-
-    return True, "OK"
+        
+    log.info("[Валидация] Агент-Критик проверяет результат...")
+    review = call_ollama_critic(user_prompt, code)
+    
+    if "ОДОБРЕНО" in review.upper():
+        return True, "OK"
+    else:
+        return False, review
 
 
 def build_prompt(user_prompt: str, rag_context: str, error_hint: str = "") -> str:
@@ -168,7 +198,7 @@ def run_generation_pipeline(user_prompt: str) -> str:
         log.info(f"[Ollama] Получен ответ ({len(result_code)} символов)")
 
         # Шаг 3: валидируем ответ
-        is_valid, reason = validate_lua_code(result_code)
+        is_valid, reason = validate_lua_code(user_prompt, result_code)
         if is_valid:
             log.info(f"[Валидация] Успех на попытке {attempt}")
             return result_code

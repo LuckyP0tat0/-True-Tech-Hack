@@ -7,11 +7,12 @@ class RAGManager:
     def __init__(self, curriculum_path="Curriculum_PDF", model_name="paraphrase-multilingual-MiniLM-L12-v2"):
         """
         Инициализация RAG менеджера.
-        Используем GPU для векторного поиска.
+        Используем GPU (или CPU) для векторного поиска.
         """
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.curriculum_path = curriculum_path
-        print(f"Загрузка модели {model_name} на GPU для векторного поиска...")
-        self.model = SentenceTransformer(model_name, device="cuda")
+        print(f"Загрузка модели {model_name} на {self.device.upper()} для векторного поиска...")
+        self.model = SentenceTransformer(model_name, device=self.device)
         
         self.documents = []
         self._load_and_embed_documents()
@@ -55,9 +56,9 @@ class RAGManager:
             self.document_embeddings = None
             return
 
-        print(f"Векторизация {len(texts_to_embed)} примеров...")
+        print(f"Векторизация {len(texts_to_embed)} примеров на {self.device.upper()}...")
         # Получаем тензор с векторами (N, D)
-        embeddings = self.model.encode(texts_to_embed, convert_to_tensor=True, device="cuda")
+        embeddings = self.model.encode(texts_to_embed, convert_to_tensor=True, device=self.device)
         self.document_embeddings = embeddings
         print("Векторизация завершена.")
 
@@ -70,7 +71,7 @@ class RAGManager:
             return ""
 
         # Переводим запрос тоже в вектор
-        query_embedding = self.model.encode([query], convert_to_tensor=True, device="cuda")
+        query_embedding = self.model.encode([query], convert_to_tensor=True, device=self.device)
 
         # Считаем косинусное сходство (1, D) x (N, D) -> (1, N)
         cos_scores = F.cosine_similarity(query_embedding, self.document_embeddings)
