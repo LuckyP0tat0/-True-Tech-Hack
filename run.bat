@@ -2,93 +2,84 @@
 chcp 65001 >nul
 echo.
 echo ==========================================
-echo  LocalScript Agent - Запуск системы
+echo  LocalScript Agent - System Startup
 echo ==========================================
 echo.
 
-echo [1/4] Загрузка и сборка кастомной модели...
+echo [1/4] Checking Ollama Model
 echo ==========================================
 
-echo [INFO] Загрузка базовой модели (может занять несколько минут при первом запуске)...
-ollama pull llama3:8b-instruct-q4_K_M
-if %ERRORLEVEL% neq 0 (
-    echo.
-    echo [ОШИБКА] Не удалось загрузить модель!
-    echo Убедитесь что Ollama запущена (иконка в трее или 'ollama serve' в другом окне)
-    pause
-    exit /b %ERRORLEVEL%
-)
-
-echo [INFO] Создание кастомной модели local_agent из Modelfile...
-ollama create local_agent -f Modelfile
-if %ERRORLEVEL% neq 0 (
-    echo.
-    echo [ОШИБКА] Не удалось собрать модель!
-    echo Убедитесь что Ollama запущена (иконка в трее или 'ollama serve' в другом окне)
-    pause
-    exit /b %ERRORLEVEL%
-)
-echo [OK] Модель local_agent готова.
-
-
-echo.
-echo [2/4] Активация виртуального окружения Python...
-echo ==========================================
-
-REM Проверка: существует ли venv и подходит ли он под Python 3.12
-if exist venv (
-    venv\Scripts\python -c "import sys; exit(0 if sys.version_info[:2] == (3, 12) else 1)" >nul 2>&1
+REM Check if model exists
+call ollama list | findstr "local_agent" >nul
+if %ERRORLEVEL% equ 0 (
+    echo [OK] Model local_agent already exists. Skipping build.
+) else (
+    echo [INFO] Model local_agent not found. Starting setup.
+    
+    echo [INFO] Pulling base model llama3:8b-instruct-q4_K_M
+    call ollama pull llama3:8b-instruct-q4_K_M
     if %ERRORLEVEL% neq 0 (
-        echo [ПРЕДУПРЕЖДЕНИЕ] Текущее окружение venv несовместимо. Пересоздаю под Python 3.12...
-        rmdir /s /q venv
-        py -3.12 -m venv venv
+        echo [ERROR] Failed to pull model. Is Ollama running?
+        pause
+        exit /b 1
     )
-) else (
-    echo [ИНФО] Окружение не найдено. Создаю venv под Python 3.12...
-    py -3.12 -m venv venv
+
+    echo [INFO] Creating local_agent from Modelfile
+    call ollama create local_agent -f Modelfile
+    if %ERRORLEVEL% neq 0 (
+        echo [ERROR] Failed to create model.
+        pause
+        exit /b 1
+    )
+    echo [OK] Model local_agent is ready.
 )
 
-if exist venv\Scripts\activate.bat (
-    call venv\Scripts\activate.bat
-    echo [OK] Окружение активировано.
+echo.
+echo [2/4] Python Virtual Environment
+echo ==========================================
+
+if exist venv (
+    echo [OK] venv found.
 ) else (
-    echo [ОШИБКА] Не удалось создать или активировать venv!
+    echo [INFO] venv not found. Creating.
+    python -m venv venv
+    if %ERRORLEVEL% neq 0 (
+        echo [ERROR] Failed to create venv.
+        pause
+        exit /b 1
+    )
+)
+
+call venv\Scripts\activate.bat
+if %ERRORLEVEL% neq 0 (
+    echo [ERROR] Failed to activate venv.
     pause
     exit /b 1
 )
 
 echo.
-
-echo.
-echo [3/4] Проверка зависимостей Python (GPU-ready)...
+echo [3/4] Checking Dependencies
 echo ==========================================
 pip install -r requirements.txt --quiet
-if %ERRORLEVEL% neq 0 (
-    echo [ПРЕДУПРЕЖДЕНИЕ] Некоторые общие зависимости не установились.
-)
 
-echo [ИНФО] Установка оптимизированной версии PyTorch для GPU...
-pip install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu124
+echo [INFO] Checking for CUDA support
+python -c "import torch; exit(0 if torch.cuda.is_available() else 1)" >nul 2>&1
 if %ERRORLEVEL% neq 0 (
-    echo [ОШИБКА] Не удалось установить PyTorch с поддержкой CUDA.
-    echo Система попробует работать в режиме CPU.
-    pause
+    echo [INFO] Installing PyTorch with CUDA 12.4 support
+    pip install torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu124
+) else (
+    echo [OK] GPU support confirmed.
 )
-echo [OK] Зависимости проверены.
 
 echo.
-echo [4/4] Запуск Python API сервера на порту 8000...
+echo [4/4] Starting API Server on port 8000
 echo ==========================================
-echo Сервер будет доступен по адресу: http://localhost:8000
-echo Документация API:               http://localhost:8000/docs
-echo.
-echo ВНИМАНИЕ: Wrap (Платон) должен быть настроен на порт 8000
-echo           (Wrap/src/main/resources/application.yaml -> url: http://localhost:8000)
-echo.
-echo Для остановки сервера нажмите Ctrl+C
+echo API: http://localhost:8000
+echo Docs: http://localhost:8000/docs
 echo.
 
 uvicorn api:app --host 0.0.0.0 --port 8000
 
 echo.
+echo Server stopped.
 pause
