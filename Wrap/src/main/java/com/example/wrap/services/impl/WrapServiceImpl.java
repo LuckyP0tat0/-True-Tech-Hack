@@ -12,18 +12,13 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class WrapServiceImpl implements WrapService {
-
     private final WrapClient wrapClient;
 
     @Override
     public WrapResponse generate(WrapRequest request) {
-
         log.info("Processing request");
-
         WrapResponse response = wrapClient.generate(request);
-
         log.info("Processing finished");
-
         return response;
     }
 }

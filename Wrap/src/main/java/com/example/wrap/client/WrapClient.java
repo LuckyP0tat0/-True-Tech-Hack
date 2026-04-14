@@ -3,6 +3,7 @@ import com.example.wrap.dto.request.OllamaRequest;
 import com.example.wrap.dto.request.WrapRequest;
 import com.example.wrap.dto.response.OllamaResponse;
 import com.example.wrap.dto.response.WrapResponse;
+import com.example.wrap.exceptions.ExternalServiceException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,28 +22,36 @@ public class WrapClient {
     private String serviceUrl;
 
     public WrapResponse generate(WrapRequest request) {
+        try {
+            log.info("Calling external ML service: {}", serviceUrl);
 
-        log.info("Calling external ML service: {}", serviceUrl);
+            OllamaRequest ollamaRequest = new OllamaRequest();
+            ollamaRequest.setModel("local_agent");
+            ollamaRequest.setPrompt(request.getPrompt());
 
-        OllamaRequest ollamaRequest = new OllamaRequest();
-        ollamaRequest.setModel("llama3");                                     // ТУТ ТУТ ТУТ ТУТ ТУТ ТУТ ТУТ
-        ollamaRequest.setPrompt(request.getPrompt());
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<OllamaRequest> entity = new HttpEntity<>(ollamaRequest, headers);
 
-        HttpEntity<OllamaRequest> entity = new HttpEntity<>(ollamaRequest, headers);
+            ResponseEntity<OllamaResponse> response = restTemplate.exchange(
+                    serviceUrl + "/api/generate",
+                    HttpMethod.POST,
+                    entity,
+                    OllamaResponse.class
+            );
 
-        ResponseEntity<OllamaResponse> response = restTemplate.exchange(
-                serviceUrl + "/api/generate",
-                HttpMethod.POST,
-                entity,
-                OllamaResponse.class
-        );
+            if (response.getBody() == null) {
+                throw new ExternalServiceException("Empty response from ML service");
+            }
 
-        WrapResponse wrapResponse = new WrapResponse();
-        wrapResponse.setCode(response.getBody().getResponse());
+            WrapResponse wrapResponse = new WrapResponse();
+            wrapResponse.setCode(response.getBody().getResponse());
+            return wrapResponse;
 
-        return wrapResponse;
+        } catch (Exception ex) {
+            log.error("Failed to connect to ML service at {}: {}", serviceUrl, ex.getMessage());
+            throw new ExternalServiceException("Failed to call ML service", ex);
+        }
     }
 }
