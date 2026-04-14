@@ -5,11 +5,14 @@ from sentence_transformers import SentenceTransformer
 
 class RAGManager:
     def __init__(self, curriculum_path="Curriculum_PDF", model_name="paraphrase-multilingual-MiniLM-L12-v2"):
-        # Определяем устройство: CUDA (NVIDIA), MPS (Apple Silicon) или CPU
-        self.device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
-        
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.curriculum_path = curriculum_path
-        print(f"Загрузка модели {model_name} на устройство: {self.device}...")
+        
+        print("\n" + "="*50)
+        print(f" DEVICE STATUS: {'[ GPU (CUDA) ]' if self.device == 'cuda' else '[ CPU ]'}")
+        print(f" Loading model {model_name}...")
+        print("="*50 + "\n")
+        
         self.model = SentenceTransformer(model_name, device=self.device)
         
         self.documents = []
@@ -94,8 +97,11 @@ class RAGManager:
         return examples_str
 
 if __name__ == "__main__":
-    # Тестовые прогоны
-    rag = RAGManager(curriculum_path="Curriculum_PDF")
+    # Инициализация RAG
+    rag_manager = RAGManager()
+    
+    device_name = "GPU (CUDA)" if torch.cuda.is_available() else "CPU"
+    print(f"\n[SYSTEM] Python Agent is fully initialized and running on: {device_name}\n")
     
     test_queries = [
         "как мне возвести переменную во вторую степень ?",

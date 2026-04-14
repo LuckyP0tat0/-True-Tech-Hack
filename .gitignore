@@ -19,8 +19,21 @@ build/
 # OS specific
 .DS_Store
 Thumbs.db
+desktop.ini
 
-# Model files (if needed)
+# Model files
 *.bin
 *.pt
 *.onnx
+
+# Ollama local data (models, keys, etc)
+Wrap/ollama_data/
+ollama_data/
+
+# IDE settings
+.vscode/
+
+# Temp files
+*.tar.xz
+*.zip
+*.log
