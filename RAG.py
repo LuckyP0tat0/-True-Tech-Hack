@@ -5,11 +5,22 @@ from sentence_transformers import SentenceTransformer
 
 class RAGManager:
     def __init__(self, curriculum_path="Curriculum_PDF", model_name="paraphrase-multilingual-MiniLM-L12-v2"):
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        # Автоматический выбор: CUDA -> MPS (Apple Mac) -> CPU
+        if torch.cuda.is_available():
+            self.device = "cuda"
+        elif torch.backends.mps.is_available():
+            self.device = "mps"
+        else:
+            self.device = "cpu"
+
         self.curriculum_path = curriculum_path
         
+        # Определяем красивое имя для логов
+        device_display = "[ GPU (CUDA) ]" if self.device == "cuda" else \
+                         "[ GPU (Metal/MPS) ]" if self.device == "mps" else "[ CPU ]"
+
         print("\n" + "="*50)
-        print(f" DEVICE STATUS: {'[ GPU (CUDA) ]' if self.device == 'cuda' else '[ CPU ]'}")
+        print(f" DEVICE STATUS: {device_display}")
         print(f" Loading model {model_name}...")
         print("="*50 + "\n")
         
