@@ -1,0 +1,13 @@
+# Игнорируем для контекста сборки Wrap (Dockerfile)
+.gradle/
+build/
+out/
+.idea/
+*.iml
+ollama_data/
+compose.yaml
+
+# Git
+.git/
+.gitignore
+.gitattributes

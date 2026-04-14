@@ -1,0 +1,39 @@
+FROM python:3.12-slim
+
+# ── Системные зависимости ────────────────────────────────────────────────────
+# curl: healthcheck + ожидание Ollama
+# lua5.4: luac для синтаксической проверки Lua-кода
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        curl \
+        zstd \
+        lua5.4 \
+    && ln -sf /usr/bin/luac5.4 /usr/bin/luac \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── Ollama CLI (нужен для ollama pull / ollama create в entrypoint) ──────────
+RUN curl -fsSL https://ollama.com/install.sh | sh
+
+WORKDIR /app
+
+# ── Python зависимости (слой кэшируется если requirements.txt не меняется) ──
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# ── Исходный код приложения ──────────────────────────────────────────────────
+COPY api.py RAG.py initial_validation_agent.py Modelfile ./
+COPY Curriculum_PDF/ ./Curriculum_PDF/
+
+# ── Entrypoint ────────────────────────────────────────────────────────────────
+COPY docker-entrypoint.sh /entrypoint.sh
+# Fix Windows CRLF line endings — bash on Linux fails on \r chars
+RUN apt-get update && apt-get install -y --no-install-recommends dos2unix \
+    && dos2unix /entrypoint.sh \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod +x /entrypoint.sh
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=15s --start-period=1800s --retries=10 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+ENTRYPOINT ["/entrypoint.sh"]

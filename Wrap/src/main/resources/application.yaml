@@ -4,5 +4,6 @@ spring:
 
 wrap:
   service:
-    # Перенаправляем на наш Python-агент (порт 8000) для RAG и валидации
-    url: http://localhost:8000
+    # В Docker: переопределяется через AGENT_URL=http://local-agent:8000
+    # Локально: http://localhost:8000 (значение по умолчанию)
+    url: ${AGENT_URL:http://localhost:8000}

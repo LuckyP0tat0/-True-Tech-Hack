@@ -37,7 +37,36 @@
 
 ## Быстрый старт
 
-### Шаг 1 — Установить и запустить Ollama
+### ⚡ Однострочный запуск (Docker — рекомендуется)
+
+**Требования:** Docker Desktop + NVIDIA Container Toolkit (для GPU)
+
+```bash
+docker compose up --build
+```
+
+Это единственная команда которая нужна жюри. Она автоматически:
+1. Запустит **Ollama** с пробросом GPU
+2. Скачает модель `llama3:8b-instruct-q4_K_M` *(только при первом запуске, ~5 GB)*
+3. Создаст кастомную модель `local_agent` из `Modelfile`
+4. Запустит **Python FastAPI** агент (порт 8000)
+5. Запустит **Wrap** Java-сервис (порт 8080)
+
+> ⚠️ Первый запуск занимает 10-30 минут (загрузка модели). Последующие — секунды.
+> Данные модели хранятся в named volume `ollama_data` и не перескачиваются повторно.
+
+**Проверить что всё поднялось:**
+```bash
+curl http://localhost:8000/health
+curl -X POST http://localhost:8080/wrap/generate \
+     -H "Content-Type: application/json" \
+     -d '{"prompt": "сложи все элементы wf.vars.numbers"}'
+```
+
+---
+
+### Ручной запуск (без Docker)
+
 
 **Windows:** скачать установщик с [ollama.com](https://ollama.com/)
 

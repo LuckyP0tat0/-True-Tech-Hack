@@ -1,0 +1,14 @@
+# GPU override for Linux hosts with nvidia-docker2 / NVIDIA Container Toolkit installed.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+#
+# NOT needed on Windows / Docker Desktop — Ollama detects GPU automatically there.
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -2,6 +2,7 @@ import requests
 import json
 import logging
 import subprocess
+import os
 from typing import Optional
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -19,7 +20,7 @@ log = logging.getLogger(__name__)
 # =====================================================================
 # Настройки — меняй здесь если нужно
 # =====================================================================
-OLLAMA_URL     = "http://localhost:11434/api/generate"
+OLLAMA_URL     = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/generate")
 OLLAMA_MODEL   = "local_agent"   # имя модели, собранной из Modelfile
 RAG_TOP_K      = 2               # сколько примеров брать из RAG
 MAX_RETRIES    = 3               # сколько раз переспрашивать модель если валидация не прошла

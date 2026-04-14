@@ -1,0 +1,68 @@
+services:
+
+  # ─────────────────────────────────────────────
+  # 1. Ollama — локальный LLM-сервер (GPU)
+  # ─────────────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama          # модели хранятся между перезапусками
+      - ./Modelfile:/root/Modelfile:ro     # нужен для ollama create
+    environment:
+      - OLLAMA_DEBUG=0
+      # Ollama auto-detects GPU. No forced NVIDIA runtime needed here.
+      # GPU override for Linux+nvidia-docker2: use docker-compose.gpu.yml
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
+  # 2. Python FastAPI Agent — RAG + Critic + luac
+  # ─────────────────────────────────────────────
+  local-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    ports:
+      - "8000:8000"
+    environment:
+      - OLLAMA_URL=http://ollama:11434/api/generate
+      - OLLAMA_HOST=http://ollama:11434
+    volumes:
+      - hf_cache:/root/.cache/huggingface   # кэш SentenceTransformers
+      - ./Modelfile:/app/Modelfile:ro        # Modelfile из хоста (без пересборки)
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 15s
+      retries: 10
+      start_period: 1800s   # до 30 мин на первую загрузку модели
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
+  # 3. Wrap — Java/Spring Boot, точка входа
+  # ─────────────────────────────────────────────
+  wrap:
+    build:
+      context: ./Wrap
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - AGENT_URL=http://local-agent:8000
+    depends_on:
+      - local-agent
+    restart: on-failure
+
+volumes:
+  ollama_data:    # хранит скачанные модели Ollama
+  hf_cache:       # кэш HuggingFace (SentenceTransformers)
