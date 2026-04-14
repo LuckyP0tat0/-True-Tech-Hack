@@ -6,17 +6,30 @@ echo  LocalScript Agent - Запуск системы
 echo ==========================================
 echo.
 
-rem echo [1/4] Сборка кастомной модели local_agent...
-rem echo ==========================================
-rem ollama create local_agent -f Modelfile
-rem if %ERRORLEVEL% neq 0 (
-rem     echo.
-rem     echo [ОШИБКА] Не удалось собрать модель!
-rem     echo Убедитесь что Ollama запущена (иконка в трее или 'ollama serve' в другом окне)
-rem     pause
-rem     exit /b %ERRORLEVEL%
-rem )
-rem echo [OK] Модель local_agent готова.
+echo [1/4] Загрузка и сборка кастомной модели...
+echo ==========================================
+
+echo [INFO] Загрузка базовой модели (может занять несколько минут при первом запуске)...
+ollama pull llama3:8b-instruct-q4_K_M
+if %ERRORLEVEL% neq 0 (
+    echo.
+    echo [ОШИБКА] Не удалось загрузить модель!
+    echo Убедитесь что Ollama запущена (иконка в трее или 'ollama serve' в другом окне)
+    pause
+    exit /b %ERRORLEVEL%
+)
+
+echo [INFO] Создание кастомной модели local_agent из Modelfile...
+ollama create local_agent -f Modelfile
+if %ERRORLEVEL% neq 0 (
+    echo.
+    echo [ОШИБКА] Не удалось собрать модель!
+    echo Убедитесь что Ollama запущена (иконка в трее или 'ollama serve' в другом окне)
+    pause
+    exit /b %ERRORLEVEL%
+)
+echo [OK] Модель local_agent готова.
+
 
 echo.
 echo [2/4] Активация виртуального окружения Python...

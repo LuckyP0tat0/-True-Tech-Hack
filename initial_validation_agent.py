@@ -2,7 +2,7 @@ import ollama
 import subprocess
 
 # Настройки
-MODEL = "llama3:8b-instruct-q4_K_M"
+MODEL = "local_agent"
 
 def check_syntax(code):
     """Стандартная проверка синтаксиса через luac."""

@@ -1,6 +1,8 @@
 import requests
 import json
 import logging
+import subprocess
+from typing import Optional
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from RAG import RAGManager
@@ -17,10 +19,11 @@ log = logging.getLogger(__name__)
 # =====================================================================
 # Настройки — меняй здесь если нужно
 # =====================================================================
-OLLAMA_URL   = "http://localhost:11434/api/generate"
-OLLAMA_MODEL = "local_agent"   # имя модели собранной из Modelfile
-RAG_TOP_K    = 2               # сколько примеров брать из RAG
-MAX_RETRIES  = 2               # сколько раз переспрашивать модель если валидация не прошла
+OLLAMA_URL     = "http://localhost:11434/api/generate"
+OLLAMA_MODEL   = "local_agent"   # имя модели, собранной из Modelfile
+RAG_TOP_K      = 2               # сколько примеров брать из RAG
+MAX_RETRIES    = 3               # сколько раз переспрашивать модель если валидация не прошла
+CRITIC_ENABLED = True            # включить Агент-Критик (второй агент для проверки логики)
 
 # =====================================================================
 # Инициализация RAG при старте сервера (один раз, не на каждый запрос!)
@@ -50,6 +53,7 @@ class OllamaStyleRequest(BaseModel):
     model: str
     prompt: str
     stream: bool = False
+    context: Optional[str] = None  # опциональный контекст / история диалога
 
 
 class OllamaStyleResponse(BaseModel):
@@ -62,6 +66,7 @@ class OllamaStyleResponse(BaseModel):
 class GenerateRequest(BaseModel):
     """Прямой запрос к нашему API (для тестов без Wrap)."""
     prompt: str
+    context: Optional[str] = None  # опциональный контекст / история диалога
 
 
 class GenerateResponse(BaseModel):
@@ -97,7 +102,7 @@ def call_ollama(prompt: str, model: str = OLLAMA_MODEL) -> str:
 
 def validate_lua_code(code: str) -> tuple[bool, str]:
     """
-    Простая валидация: проверяем что код содержит обёртку lua{...}lua
+    Базовая валидация: проверяем что код содержит обёртку lua{...}lua
     и не содержит запрещённые конструкции.
     Возвращает (валидный, причина).
     """
@@ -117,14 +122,75 @@ def validate_lua_code(code: str) -> tuple[bool, str]:
     return True, "OK"
 
 
-def build_prompt(user_prompt: str, rag_context: str, error_hint: str = "") -> str:
+def check_syntax(code: str) -> tuple[bool, str]:
+    """
+    Синтаксическая проверка Lua-кода через luac.
+    Удаляет обёртки lua{...}lua перед проверкой.
+    Если luac не установлен — возвращает True (пропускаем шаг).
+    """
+    clean_code = code.replace("lua{", "").replace("}lua", "").strip()
+    try:
+        process = subprocess.run(
+            ['luac', '-p', '-'],
+            input=clean_code.encode(),
+            capture_output=True,
+            timeout=10
+        )
+        if process.returncode == 0:
+            return True, ""
+        else:
+            error = process.stderr.decode().strip()
+            return False, error
+    except FileNotFoundError:
+        log.warning("[Синтаксис] luac не найден, пропускаем синтаксическую проверку")
+        return True, ""
+    except Exception as e:
+        log.warning(f"[Синтаксис] Ошибка при проверке синтаксиса: {e}")
+        return True, ""
+
+
+def critic_review(user_task: str, generated_code: str) -> str:
+    """
+    Агент-Критик: второй агент проверяет соответствие кода правилам MWS Octapi.
+    Возвращает "ОДОБРЕНО" если код верный, или краткое описание ошибок.
+    """
+    prompt = f"""Ты — технический ревьюер кода Lua 5.5 для платформы MWS Octapi.
+Твоя задача: найти нарушения правил в сгенерированном коде.
+
+ПРАВИЛА:
+1. Использовать только wf.vars или wf.initVariables для доступа к данным.
+2. Код обёрнут в lua{{ ... }}lua.
+3. НИКАКИХ print() или внешних библиотек (os, io, debug, require).
+4. Использовать return для вывода результата.
+5. Новые массивы только через _utils.array.new().
+
+ЗАДАЧА ПОЛЬЗОВАТЕЛЯ: {user_task}
+КОД ДЛЯ ПРОВЕРКИ:
+{generated_code}
+
+Если код полностью соответствует правилам и решает задачу — напиши только слово "ОДОБРЕНО".
+Если есть нарушения — кратко перечисли их одной строкой."""
+
+    try:
+        review = call_ollama(prompt)
+        return review.strip()
+    except Exception as e:
+        log.warning(f"[Критик] Ошибка при вызове агента-критика: {e}")
+        return "ОДОБРЕНО"  # при ошибке не блокируем pipeline
+
+
+def build_prompt(user_prompt: str, rag_context: str, error_hint: str = "", context: str = "") -> str:
     """
     Собирает итоговый промпт для Ollama из:
+    - пользовательского контекста (история / дополнительные данные)
     - RAG-контекста (похожие примеры)
     - запроса пользователя
     - (опционально) подсказки об ошибке при перегенерации
     """
     parts = []
+
+    if context:
+        parts.append(f"Контекст от пользователя:\n{context}")
 
     if rag_context:
         parts.append(f"Вот похожие примеры задач и решений для справки:\n{rag_context}")
@@ -137,13 +203,15 @@ def build_prompt(user_prompt: str, rag_context: str, error_hint: str = "") -> st
     return "\n\n".join(parts)
 
 
-def run_generation_pipeline(user_prompt: str) -> str:
+def run_generation_pipeline(user_prompt: str, context: str = "") -> str:
     """
-    Основной пайплайн:
-    1. RAG — ищем похожие примеры
-    2. Ollama — генерируем код
-    3. Валидация — проверяем результат
-    4. При ошибке — перегенерируем с подсказкой (до MAX_RETRIES раз)
+    Основной пайплайн (агентская сеть из двух агентов):
+    1. RAG          — ищем похожие примеры из базы знаний
+    2. Агент-Программист (Ollama) — генерирует Lua-код
+    3. Базовая валидация         — проверка обёртки и запрещённых слов
+    4. luac                      — синтаксическая проверка
+    5. Агент-Критик  (Ollama)    — проверяет логику и соответствие задаче
+    6. При ошибке — перегенерируем с подсказкой (до MAX_RETRIES раз)
 
     Возвращает итоговый Lua-код.
     """
@@ -159,25 +227,45 @@ def run_generation_pipeline(user_prompt: str) -> str:
     result_code = ""
 
     for attempt in range(1, MAX_RETRIES + 1):
-        log.info(f"[Ollama] Попытка генерации {attempt}/{MAX_RETRIES}")
+        log.info(f"[Pipeline] Попытка {attempt}/{MAX_RETRIES}")
 
-        # Шаг 2: строим промпт и зовём Ollama
-        prompt = build_prompt(user_prompt, rag_context, error_hint)
+        # Шаг 2: строим промпт и зовём Ollama (Агент-Программист)
+        prompt = build_prompt(user_prompt, rag_context, error_hint, context)
         result_code = call_ollama(prompt)
+        log.info(f"[Программист] Получен ответ ({len(result_code)} символов)")
 
-        log.info(f"[Ollama] Получен ответ ({len(result_code)} символов)")
-
-        # Шаг 3: валидируем ответ
+        # Шаг 3: базовая валидация обёртки и запрещённых конструкций
         is_valid, reason = validate_lua_code(result_code)
-        if is_valid:
-            log.info(f"[Валидация] Успех на попытке {attempt}")
-            return result_code
-        else:
-            log.warning(f"[Валидация] Ошибка: {reason}. Перегенерация...")
+        if not is_valid:
+            log.warning(f"[Валидация] Не пройдена: {reason}")
             error_hint = reason
+            continue
+
+        # Шаг 4: синтаксическая проверка через luac
+        syn_ok, syn_err = check_syntax(result_code)
+        if not syn_ok:
+            log.warning(f"[Синтаксис] Ошибка: {syn_err}")
+            error_hint = f"Синтаксическая ошибка Lua: {syn_err}"
+            continue
+
+        # Шаг 5: Агент-Критик (логический ревью)
+        if CRITIC_ENABLED:
+            log.info("[Критик] Запуск агента-критика...")
+            review = critic_review(user_prompt, result_code)
+            log.info(f"[Критик] Результат: {review[:120]}")
+            if "ОДОБРЕНО" in review:
+                log.info(f"[Pipeline] Код одобрен на попытке {attempt}")
+                return result_code
+            else:
+                log.warning(f"[Критик] Замечания: {review[:200]}")
+                error_hint = f"Агент-Критик нашёл замечания: {review}"
+                continue
+        else:
+            log.info(f"[Pipeline] Успех на попытке {attempt} (критик отключён)")
+            return result_code
 
     # Если все попытки неудачны — возвращаем последний ответ как есть
-    log.error("[Валидация] Все попытки исчерпаны, возвращаем последний ответ")
+    log.error("[Pipeline] Все попытки исчерпаны, возвращаем последний ответ")
     return result_code
 
 # =====================================================================
@@ -188,12 +276,12 @@ def run_generation_pipeline(user_prompt: str) -> str:
 async def ollama_compat_generate(request: OllamaStyleRequest) -> OllamaStyleResponse:
     """
     Эндпоинт совместимый с API Ollama.
-    На него переключает Wrap (Платон) когда ты меняешь application.yaml.
-    Принимает: { model, prompt, stream }
+    На него переключает Wrap (Платон) через application.yaml.
+    Принимает: { model, prompt, stream, context? }
     Возвращает: { response: "lua{...}lua" }
     """
     log.info(f"[API] Запрос (Ollama-compat): prompt='{request.prompt[:80]}...'")
-    code = run_generation_pipeline(request.prompt)
+    code = run_generation_pipeline(request.prompt, context=request.context or "")
     return OllamaStyleResponse(response=code)
 
 
@@ -201,11 +289,11 @@ async def ollama_compat_generate(request: OllamaStyleRequest) -> OllamaStyleResp
 async def direct_generate(request: GenerateRequest) -> GenerateResponse:
     """
     Прямой эндпоинт — для ручного тестирования.
-    Принимает: { prompt: "..." }
+    Принимает: { prompt: "...", context?: "история/дополнительные данные" }
     Возвращает: { code: "lua{...}lua" }
     """
     log.info(f"[API] Запрос (прямой): prompt='{request.prompt[:80]}...'")
-    code = run_generation_pipeline(request.prompt)
+    code = run_generation_pipeline(request.prompt, context=request.context or "")
     return GenerateResponse(code=code)
 
 

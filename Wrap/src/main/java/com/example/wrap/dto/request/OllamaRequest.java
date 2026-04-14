@@ -6,4 +6,5 @@ import lombok.Data;
 public class OllamaRequest {
     private String model;
     private String prompt;
+    private Boolean stream = false;
 }
