@@ -1,0 +1,21 @@
+Запрос пользователя:
+Сложи все числа из массива wf.vars.numbers и верни сумму.
+
+Ключевые слова: сумма, сложить, суммировать, числа, итого, total, sum
+
+{
+  "wf": {
+    "vars": {
+      "numbers": [10, 20, 30, 40]
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+local sum = 0
+for _, num in ipairs(wf.vars.numbers) do
+  sum = sum + num
+end
+return sum
+}lua

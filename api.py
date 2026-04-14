@@ -1,3 +1,4 @@
+import re
 import requests
 import json
 import logging
@@ -25,6 +26,25 @@ OLLAMA_MODEL   = "local_agent"   # имя модели, собранной из 
 RAG_TOP_K      = 2               # сколько примеров брать из RAG
 MAX_RETRIES    = 3               # сколько раз переспрашивать модель если валидация не прошла
 CRITIC_ENABLED = True            # включить Агент-Критик (второй агент для проверки логики)
+SESSION_MAX_TURNS = 10           # максимум хранимых сообщений на сессию
+
+# =====================================================================
+# Хранилище сессий (в памяти, по taskId)
+# Позволяет агенту помнить историю диалога без передачи context клиентом
+# =====================================================================
+from collections import defaultdict, deque
+sessions: dict[str, deque] = defaultdict(lambda: deque(maxlen=SESSION_MAX_TURNS))
+
+def session_get_context(task_id: str) -> str:
+    """Возвращает историю диалога для taskId в виде текста."""
+    history = sessions.get(task_id)
+    if not history:
+        return ""
+    return "\n".join(history)
+
+def session_append(task_id: str, role: str, text: str):
+    """Добавляет сообщение в историю сессии."""
+    sessions[task_id].append(f"[{role}]: {text}")
 
 # =====================================================================
 # Инициализация RAG при старте сервера (один раз, не на каждый запрос!)
@@ -49,12 +69,13 @@ app = FastAPI(
 class OllamaStyleRequest(BaseModel):
     """
     Формат запроса который шлёт Wrap (Платон) — имитирует Ollama API.
-    Wrap кидает { model: "...", prompt: "..." }
+    Wrap кидает { model: "...", prompt: "...", taskId?: "..." }
     """
     model: str
     prompt: str
     stream: bool = False
-    context: Optional[str] = None  # опциональный контекст / история диалога
+    taskId: Optional[str] = None    # ID сессии для хранения истории диалога
+    context: Optional[str] = None   # доп. контекст от клиента
 
 
 class OllamaStyleResponse(BaseModel):
@@ -67,7 +88,8 @@ class OllamaStyleResponse(BaseModel):
 class GenerateRequest(BaseModel):
     """Прямой запрос к нашему API (для тестов без Wrap)."""
     prompt: str
-    context: Optional[str] = None  # опциональный контекст / история диалога
+    taskId: Optional[str] = None    # ID сессии — агент запомнит историю диалога
+    context: Optional[str] = None   # доп. контекст / история диалога
 
 
 class GenerateResponse(BaseModel):
@@ -101,6 +123,19 @@ def call_ollama(prompt: str, model: str = OLLAMA_MODEL) -> str:
         raise HTTPException(status_code=500, detail=f"Ошибка при обращении к Ollama: {e}")
 
 
+def extract_lua_block(code: str) -> str | None:
+    """
+    Извлекает содержимое первого блока lua{...}lua из строки.
+    Использует regex чтобы корректно обработать случаи когда
+    lua{ или }lua встречаются внутри комментариев LLM.
+    Возвращает чистый Lua-код без обёртки или None если блок не найден.
+    """
+    match = re.search(r'lua\{(.*?)\}lua', code, re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    return None
+
+
 def validate_lua_code(code: str) -> tuple[bool, str]:
     """
     Базовая валидация: проверяем что код содержит обёртку lua{...}lua
@@ -110,14 +145,15 @@ def validate_lua_code(code: str) -> tuple[bool, str]:
     if not code or not code.strip():
         return False, "Пустой ответ от модели"
 
-    # Проверяем наличие обёртки lua{...}lua
-    if "lua{" not in code or "}lua" not in code:
+    # Проверяем наличие обёртки lua{...}lua через regex
+    clean = extract_lua_block(code)
+    if clean is None:
         return False, "Ответ не содержит обёртку lua{ ... }lua"
 
-    # Проверяем запрещённые конструкции
+    # Проверяем запрещённые конструкции только внутри блока
     forbidden = ["require(", "os.", "io.", "debug.", "print("]
     for f in forbidden:
-        if f in code:
+        if f in clean:
             return False, f"Код содержит запрещённую конструкцию: {f}"
 
     return True, "OK"
@@ -126,10 +162,10 @@ def validate_lua_code(code: str) -> tuple[bool, str]:
 def check_syntax(code: str) -> tuple[bool, str]:
     """
     Синтаксическая проверка Lua-кода через luac.
-    Удаляет обёртки lua{...}lua перед проверкой.
+    Извлекает содержимое блока lua{...}lua перед проверкой.
     Если luac не установлен — возвращает True (пропускаем шаг).
     """
-    clean_code = code.replace("lua{", "").replace("}lua", "").strip()
+    clean_code = extract_lua_block(code) or code.strip()
     try:
         process = subprocess.run(
             ['luac', '-p', '-'],
@@ -281,8 +317,14 @@ async def ollama_compat_generate(request: OllamaStyleRequest) -> OllamaStyleResp
     Принимает: { model, prompt, stream, context? }
     Возвращает: { response: "lua{...}lua" }
     """
+    task_id = request.taskId or "default"
     log.info(f"[API] Запрос (Ollama-compat): prompt='{request.prompt[:80]}...'")
-    code = run_generation_pipeline(request.prompt, context=request.context or "")
+    # Достраиваем контекст из истории сессии
+    session_ctx = session_get_context(task_id)
+    combined_context = "\n".join(filter(None, [session_ctx, request.context or ""]))
+    session_append(task_id, "Пользователь", request.prompt)
+    code = run_generation_pipeline(request.prompt, context=combined_context)
+    session_append(task_id, "Агент", code[:300])
     return OllamaStyleResponse(response=code)
 
 
@@ -290,11 +332,17 @@ async def ollama_compat_generate(request: OllamaStyleRequest) -> OllamaStyleResp
 async def direct_generate(request: GenerateRequest) -> GenerateResponse:
     """
     Прямой эндпоинт — для ручного тестирования.
-    Принимает: { prompt: "...", context?: "история/дополнительные данные" }
+    Принимает: { prompt: "...", taskId?: "id сессии", context?: "доп. данные" }
     Возвращает: { code: "lua{...}lua" }
+    Session-based: история диалога хранится на сервере по taskId.
     """
-    log.info(f"[API] Запрос (прямой): prompt='{request.prompt[:80]}...'")
-    code = run_generation_pipeline(request.prompt, context=request.context or "")
+    task_id = request.taskId or "default"
+    log.info(f"[API] Запрос (прямой, session={task_id}): prompt='{request.prompt[:80]}...'")
+    session_ctx = session_get_context(task_id)
+    combined_context = "\n".join(filter(None, [session_ctx, request.context or ""]))
+    session_append(task_id, "Пользователь", request.prompt)
+    code = run_generation_pipeline(request.prompt, context=combined_context)
+    session_append(task_id, "Агент", code[:300])
     return GenerateResponse(code=code)
 
 

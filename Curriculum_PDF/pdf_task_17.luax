@@ -1,0 +1,29 @@
+Запрос пользователя:
+Найди объект в wf.vars.products по полю id равному wf.vars.targetId и верни его.
+
+Ключевые слова: найти объект, поиск по id, поиск по ключу, find by id, lookup
+
+{
+  "wf": {
+    "vars": {
+      "targetId": "P002",
+      "products": [
+        {"id": "P001", "name": "Ноутбук", "price": 50000},
+        {"id": "P002", "name": "Мышь", "price": 1500},
+        {"id": "P003", "name": "Клавиатура", "price": 3000}
+      ]
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+local found = nil
+for _, product in ipairs(wf.vars.products) do
+  if product.id == wf.vars.targetId then
+    found = product
+    break
+  end
+end
+return found
+}lua

@@ -1,0 +1,23 @@
+Запрос пользователя:
+Найди максимальное значение среди чисел в wf.vars.prices.
+
+Ключевые слова: максимум, максимальное, наибольшее, max, найти максимум
+
+{
+  "wf": {
+    "vars": {
+      "prices": [150, 320, 75, 490, 210]
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+local maxVal = wf.vars.prices[1]
+for _, price in ipairs(wf.vars.prices) do
+  if price > maxVal then
+    maxVal = price
+  end
+end
+return maxVal
+}lua

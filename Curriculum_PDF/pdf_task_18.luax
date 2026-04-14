@@ -1,0 +1,30 @@
+Запрос пользователя:
+Сгруппируй сотрудников из wf.vars.employees по отделу (поле dept). Верни объект где ключ — название отдела, значение — массив сотрудников.
+
+Ключевые слова: группировка, groupBy, сгруппировать, объединить по полю, словарь
+
+{
+  "wf": {
+    "vars": {
+      "employees": [
+        {"name": "Алексей", "dept": "IT"},
+        {"name": "Наталья", "dept": "HR"},
+        {"name": "Дмитрий", "dept": "IT"},
+        {"name": "Елена", "dept": "HR"},
+        {"name": "Кирилл", "dept": "Finance"}
+      ]
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+local groups = {}
+for _, emp in ipairs(wf.vars.employees) do
+  if groups[emp.dept] == nil then
+    groups[emp.dept] = _utils.array.new()
+  end
+  table.insert(groups[emp.dept], emp)
+end
+return groups
+}lua

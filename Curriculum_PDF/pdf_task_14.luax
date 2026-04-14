@@ -1,0 +1,21 @@
+Запрос пользователя:
+Преобразуй все строки в массиве wf.vars.names в верхний регистр.
+
+Ключевые слова: верхний регистр, uppercase, toUpper, string.upper, преобразовать строку
+
+{
+  "wf": {
+    "vars": {
+      "names": ["Иван", "Сергей", "Мария"]
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+local result = _utils.array.new()
+for _, name in ipairs(wf.vars.names) do
+  table.insert(result, string.upper(name))
+end
+return result
+}lua

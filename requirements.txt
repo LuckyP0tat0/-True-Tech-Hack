@@ -1,14 +1,10 @@
-# Python dependencies for LocalScript Agent
+# Core ML & NLP
 torch
 torchvision
 sentence-transformers
+
+# API & Server
 uvicorn
 fastapi
 pydantic
 requests
-
-# --- System & Java Requirements (for Wrap project and overall system) ---
-# Java JDK 21 (required for the Wrap Spring Boot application)
-# Docker Desktop (required for Wrap to run local dependencies)
-# Ollama application (local server for LLM generation)
-# luac (Lua compiler, needed for syntax validation in initial_validation_agent.py)

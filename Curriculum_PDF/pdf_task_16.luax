@@ -1,0 +1,25 @@
+Запрос пользователя:
+Извлеки поле name из каждого объекта в массиве wf.vars.employees и верни список имён.
+
+Ключевые слова: извлечь поле, получить значения, map, плоский список, имена
+
+{
+  "wf": {
+    "vars": {
+      "employees": [
+        {"id": 1, "name": "Алексей", "dept": "IT"},
+        {"id": 2, "name": "Наталья", "dept": "HR"},
+        {"id": 3, "name": "Дмитрий", "dept": "IT"}
+      ]
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+local names = _utils.array.new()
+for _, emp in ipairs(wf.vars.employees) do
+  table.insert(names, emp.name)
+end
+return names
+}lua

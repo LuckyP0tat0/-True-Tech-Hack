@@ -1,7 +1,8 @@
-# GPU override for Linux hosts with nvidia-docker2 / NVIDIA Container Toolkit installed.
-# Usage: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+# GPU override для Docker Desktop 4.20+ с включённым "Enable GPU-backed inference"
 #
-# NOT needed on Windows / Docker Desktop — Ollama detects GPU automatically there.
+# ТРЕБОВАНИЕ: Docker Desktop → Settings → AI → Enable GPU-backed inference = ✅ ON
+#
+# Использование: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
 
 services:
   ollama:
@@ -10,5 +11,5 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              count: 1
               capabilities: [gpu]

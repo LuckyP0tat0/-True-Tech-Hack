@@ -1,0 +1,17 @@
+Запрос пользователя:
+Проверь, содержит ли строка wf.vars.status значение "completed". Верни true или false.
+
+Ключевые слова: проверить строку, contains, содержит, поиск в строке, string.find
+
+{
+  "wf": {
+    "vars": {
+      "status": "order_completed_today"
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+return string.find(wf.vars.status, "completed") ~= nil
+}lua

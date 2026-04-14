@@ -1,0 +1,25 @@
+Запрос пользователя:
+Объедини два массива wf.vars.listA и wf.vars.listB в один.
+
+Ключевые слова: объединить массивы, слить, concat, merge, соединить два списка
+
+{
+  "wf": {
+    "vars": {
+      "listA": [1, 2, 3],
+      "listB": [4, 5, 6]
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+local result = _utils.array.new()
+for _, v in ipairs(wf.vars.listA) do
+  table.insert(result, v)
+end
+for _, v in ipairs(wf.vars.listB) do
+  table.insert(result, v)
+end
+return result
+}lua

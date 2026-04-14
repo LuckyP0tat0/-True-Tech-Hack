@@ -17,7 +17,7 @@ WORKDIR /app
 
 # ── Python зависимости (слой кэшируется если requirements.txt не меняется) ──
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --default-timeout=1000 --retries 10 -r requirements.txt
 
 # ── Исходный код приложения ──────────────────────────────────────────────────
 COPY api.py RAG.py initial_validation_agent.py Modelfile ./
