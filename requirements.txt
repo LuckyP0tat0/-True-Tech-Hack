@@ -1,0 +1,10 @@
+# Core ML & NLP
+torch
+torchvision
+sentence-transformers
+
+# API & Server
+uvicorn
+fastapi
+pydantic
+requests

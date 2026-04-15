@@ -1,0 +1,22 @@
+Запрос пользователя:
+Получи первые 3 элемента из массива wf.vars.orders.
+
+Ключевые слова: первые N элементов, срез, slice, limit, top, первые, ограничить
+
+{
+  "wf": {
+    "vars": {
+      "orders": ["ORDER001", "ORDER002", "ORDER003", "ORDER004", "ORDER005"]
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+local result = _utils.array.new()
+local limit = 3
+for i = 1, math.min(limit, #wf.vars.orders) do
+  table.insert(result, wf.vars.orders[i])
+end
+return result
+}lua

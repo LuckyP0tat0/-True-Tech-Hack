@@ -1,0 +1,41 @@
+Запрос пользователя:
+Для полученных данных из предыдущего REST запроса очисти значения переменных ID, ENTITY_ID, CALL
+
+{
+  "wf": {
+    "vars": {
+      "RESTbody": {
+        "result": [
+          {
+            "ID": 123,
+            "ENTITY_ID": 456,
+            "CALL": "example_call_1",
+            "OTHER_KEY_1": "value1",
+            "OTHER_KEY_2": "value2"
+          },
+          {
+            "ID": 789,
+            "ENTITY_ID": 101,
+            "CALL": "example_call_2",
+            "EXTRA_KEY_1": "value3",
+            "EXTRA_KEY_2": "value4"
+          }
+        ]
+      }
+    }
+  }
+}
+
+Ожидаемый ответ:
+
+result = wf.vars.RESTbody.result
+
+for _, filteredEntry in pairs(result) do
+    for key, value in pairs(filteredEntry) do
+        if key ~= "ID" and key ~= "ENTITY_ID" and key ~= "CALL" then
+            filteredEntry[key] = nil
+        end
+    end
+end
+
+return result

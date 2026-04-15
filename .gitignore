@@ -1,0 +1,39 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Java / Gradle
+Wrap/.gradle/
+Wrap/build/
+Wrap/bin/
+Wrap/out/
+.gradle/
+build/
+
+# OS specific
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Model files
+*.bin
+*.pt
+*.onnx
+
+# Ollama local data (models, keys, etc)
+Wrap/ollama_data/
+ollama_data/
+
+# IDE settings
+.vscode/
+
+# Temp files
+*.tar.xz
+*.zip
+*.log

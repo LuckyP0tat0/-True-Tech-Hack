@@ -1,0 +1,27 @@
+Запрос пользователя:
+Фильтруй список пользователей wf.vars.users и верни только активных (поле active == true).
+
+Ключевые слова: фильтрация, фильтр, отбор, условие, active, true, список
+
+{
+  "wf": {
+    "vars": {
+      "users": [
+        {"name": "Иван", "active": true},
+        {"name": "Сергей", "active": false},
+        {"name": "Мария", "active": true}
+      ]
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+local result = _utils.array.new()
+for _, user in ipairs(wf.vars.users) do
+  if user.active == true then
+    table.insert(result, user)
+  end
+end
+return result
+}lua

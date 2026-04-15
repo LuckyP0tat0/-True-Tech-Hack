@@ -1,0 +1,26 @@
+Запрос пользователя:
+Из вложенного объекта wf.vars.order получи поле customer.address.city и верни его.
+
+Ключевые слова: вложенный объект, nested, поле внутри объекта, deep access, получить вложенное поле
+
+{
+  "wf": {
+    "vars": {
+      "order": {
+        "id": "ORD-001",
+        "customer": {
+          "name": "Иванов И.И.",
+          "address": {
+            "city": "Москва",
+            "zip": "101000"
+          }
+        }
+      }
+    }
+  }
+}
+
+Ожидаемый ответ:
+lua{
+return wf.vars.order.customer.address.city
+}lua

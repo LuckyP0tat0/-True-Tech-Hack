@@ -1,0 +1,21 @@
+# Игнорируем для контекста сборки Python API (Dockerfile.api)
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.git/
+.gitignore
+
+# Java-сервис собирается из своего контекста
+Wrap/
+
+# Bat/sh скрипты запуска — не нужны внутри контейнера
+*.bat
+*.sh
+!docker-entrypoint.sh
+
+# IDE / редакторы
+.idea/
+*.iml
+.vscode/

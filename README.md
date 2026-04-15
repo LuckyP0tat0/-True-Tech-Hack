@@ -1,93 +1,294 @@
-# template
+# LocalScript — Локальная агентская система генерации Lua-кода
 
-Template for task: Репозиторий для работы
+Агентская система для генерации Lua-кода на основе локальной LLM через Ollama.
+Принимает задачу на русском или английском языке, возвращает готовый Lua-скрипт.
 
-## Getting started
+**Все данные остаются внутри контура — никаких внешних AI-сервисов.**
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+---
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+## Архитектура
 
 ```
-cd existing_repo
-git remote add origin https://git.truetecharena.ru/tta/true-tech-hack2026-localscript/template.git
-git branch -M main
-git push -uf origin main
+Пользователь
+  → Wrap (Java/Spring Boot, :8080)   — точка входа / Swagger UI
+  → Python FastAPI агент (:8000)
+      [1] RAG            — поиск похожих примеров в Curriculum_PDF
+      [2] Агент-Программист (Ollama local_agent) — генерация Lua-кода
+      [3] Валидация      — проверка обёртки lua{...}lua + запрещённых конструкций
+      [4] luac           — синтаксическая проверка
+      [5] Агент-Критик   (Ollama local_agent) — логический ревью кода
+  → Lua-скрипт
 ```
 
-## Integrate with your tools
+---
 
-- [ ] [Set up project integrations](https://git.truetecharena.ru/tta/true-tech-hack2026-localscript/template/-/settings/integrations)
+## Требования
 
-## Collaborate with your team
+| Компонент | Версия |
+|---|---|
+| Python | 3.12 |
+| Java JDK | 21+ |
+| [Ollama](https://ollama.com/) | последняя |
+| `luac` (Lua compiler) | для синтаксической валидации |
+| NVIDIA GPU | 8 GB VRAM (опционально, работает и на CPU) |
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+---
 
-## Test and Deploy
+## Быстрый старт
 
-Use the built-in continuous integration in GitLab.
+### ⚡ Однострочный запуск (Docker — рекомендуется)
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+**Требования:** Docker Desktop + NVIDIA Container Toolkit (для GPU)
 
-***
+```bash
+docker compose up --build
+```
 
-# Editing this README
+Это единственная команда которая нужна жюри. Она автоматически:
+1. Запустит **Ollama** с пробросом GPU
+2. Скачает модель `llama3:8b-instruct-q4_K_M` *(только при первом запуске, ~5 GB)*
+3. Создаст кастомную модель `local_agent` из `Modelfile`
+4. Запустит **Python FastAPI** агент (порт 8000)
+5. Запустит **Wrap** Java-сервис (порт 8080)
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+> ⚠️ Первый запуск занимает 10-30 минут (загрузка модели). Последующие — секунды.
+> Данные модели хранятся в named volume `ollama_data` и не перескачиваются повторно.
 
-## Suggestions for a good README
+**Проверить что всё поднялось:**
+```bash
+curl http://localhost:8000/health
+curl -X POST http://localhost:8080/wrap/generate \
+     -H "Content-Type: application/json" \
+     -d '{"prompt": "сложи все элементы wf.vars.numbers"}'
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+---
 
-## Name
-Choose a self-explaining name for your project.
+### Ручной запуск (без Docker)
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+**Windows:** скачать установщик с [ollama.com](https://ollama.com/)
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+**Linux:**
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+ollama serve
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+---
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+### Шаг 2 — Загрузить модель
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+```bash
+ollama pull llama3:8b-instruct-q4_K_M
+```
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+> **Параметры запуска (зафиксированы для проверки):**
+> `num_ctx=4096`, `num_predict=256`, `num_batch=1`, `num_parallel=1`
+>
+> Все параметры прописаны в `Modelfile` и применяются автоматически.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+---
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+### Шаг 3 — Создать кастомную модель агента
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```bash
+ollama create local_agent -f Modelfile
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+---
 
-## License
-For open source projects, say how it is licensed.
+### Шаг 4 — Запустить Python-агент
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+**Windows:**
+```cmd
+.\run.bat
+```
+
+**Linux / macOS:**
+```bash
+chmod +x run.sh && ./run.sh
+```
+
+Сервер запустится на `http://localhost:8000`.
+Swagger UI: `http://localhost:8000/docs`
+
+---
+
+### Шаг 5 — Запустить Wrap (Java)
+
+```bash
+java -jar Wrap/build/libs/Wrap-0.0.1-SNAPSHOT.jar
+```
+
+или через Gradle:
+```bash
+cd Wrap && gradlew bootRun
+```
+
+Wrap запустится на `http://localhost:8080`.
+Swagger UI: `http://localhost:8080/swagger-ui/index.html`
+
+---
+
+## API
+
+### Через Wrap (основной интерфейс, порт 8080)
+
+```http
+POST http://localhost:8080/wrap/generate
+Content-Type: application/json
+
+{
+  "prompt": "Напиши Lua-скрипт для суммирования всех элементов wf.vars.numbers"
+}
+```
+
+Ответ:
+```json
+{
+  "code": "lua{ local sum = 0\nfor _, v in ipairs(wf.vars.numbers) do sum = sum + v end\nreturn sum }lua"
+}
+```
+
+---
+
+### Прямой вызов Python API (порт 8000)
+
+```http
+POST http://localhost:8000/generate
+Content-Type: application/json
+
+{
+  "prompt": "...",
+  "context": "опциональный контекст или история предыдущих сообщений"
+}
+```
+
+Ответ:
+```json
+{ "code": "lua{...}lua" }
+```
+
+```http
+GET http://localhost:8000/health
+```
+
+---
+
+## Формат генерируемого Lua-кода
+
+Сгенерированный код всегда обёрнут в `lua{ ... }lua`:
+
+```lua
+lua{
+  local result = wf.vars.value * 2
+  return result
+}lua
+```
+
+**Правила:**
+- Данные из `wf.vars` или `wf.initVariables`
+- Новые массивы через `_utils.array.new()`
+- Запрещены: `os`, `io`, `debug`, `print()`, `require()`
+- Возврат через `return`
+
+---
+
+## База знаний RAG
+
+Папка `Curriculum_PDF/` содержит `.luax`-файлы с примерами задач и решений.  
+При каждом запросе система автоматически подбирает похожие примеры и вставляет их в промпт.
+
+Формат `.luax`-файлов:
+```
+Запрос пользователя:
+<текст задачи>
+
+{ "wf": { "vars": { ... } } }
+
+Ожидаемый ответ:
+lua{ ... }lua
+```
+
+---
+
+## Порты системы
+
+| Сервис | Порт | URL |
+|---|---|---|
+| Wrap (Java, точка входа) | 8080 | http://localhost:8080/wrap/generate |
+| Swagger Wrap | 8080 | http://localhost:8080/swagger-ui/index.html |
+| Python FastAPI | 8000 | http://localhost:8000/generate |
+| Swagger Python | 8000 | http://localhost:8000/docs |
+| Ollama | 11434 | http://localhost:11434/api/generate |
+
+---
+
+## VRAM и параметры запуска
+
+Модель `llama3:8b-instruct-q4_K_M` занимает **~4.7 GB VRAM**.  
+Параметры зафиксированы в `Modelfile` и гарантируют пиковое потребление **≤ 8 GB**:
+
+| Параметр | Значение | Где задан |
+|---|---|---|
+| `num_ctx` | 4096 | `Modelfile` |
+| `num_predict` | 256 | `Modelfile` |
+| `num_batch` | 1 | `Modelfile` |
+| `num_parallel` | 1 | `OLLAMA_NUM_PARALLEL=1` (env в Docker) |
+
+> Все параметры применяются автоматически при `docker compose up`.
+
+---
+
+## Агентская сеть
+
+Система реализует **двухагентный пайплайн** с циклом самокоррекции:
+
+```
+Запрос пользователя
+  │
+  ▼
+[RAG] → топ-2 похожих примера из Curriculum_PDF/
+  │
+  ▼
+[Агент-Программист] ← Ollama local_agent
+  Генерирует lua{...}lua
+  │
+  ├─ [Валидация] — обёртка lua{...}lua + запрещённые конструкции
+  ├─ [luac -p]   — синтаксическая проверка
+  └─ [Агент-Критик] ← Ollama local_agent
+       Проверяет соответствие задаче и правилам платформы
+         │
+         ├─ ОДОБРЕНО → вернуть код
+         └─ замечание → перегенерация с подсказкой (до 3 попыток)
+```
+
+**Уточняющие вопросы:**  
+Если запрос слишком короткий или размытый — модель задаёт 1-3 уточняющих вопроса на русском языке вместо генерации кода.
+
+**Память диалога:**  
+Агент хранит историю по `taskId` (до 10 ходов) — каждый следующий запрос учитывает контекст предыдущих сообщений.
+
+---
+
+## Первый запуск — что скачивается
+
+| Компонент | Размер | Источник | Повторно? |
+|---|---|---|---|
+| `llama3:8b-instruct-q4_K_M` | ~4.9 GB | Ollama registry | Нет (volume `ollama_data`) |
+| `paraphrase-multilingual-MiniLM-L12-v2` | ~90 MB | HuggingFace | Нет (volume `hf_cache`) |
+
+> После первого `docker compose up` все компоненты остаются в Docker volumes.  
+> Повторные запуски не требуют интернета.
+
+---
+
+## Критерии оценки и соответствие
+
+| Критерий | Баллы | Реализация |
+|---|---|---|
+| Качество и корректность Lua-кода | 0–50 | RAG (24 примера) + luac синтаксис-чек + Агент-Критик |
+| Агентность и итерации | 0–25 | Уточняющие вопросы + сессии + цикл до 3 попыток с подсказками |
+| Локальность и воспроизводимость | 0–25 | Только Ollama + локальный SentenceTransformer, `docker compose up --build` |

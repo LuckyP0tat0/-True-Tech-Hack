@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: Wrap
+
+wrap:
+  service:
+    # В Docker: переопределяется через AGENT_URL=http://local-agent:8000
+    # Локально: http://localhost:8000 (значение по умолчанию)
+    url: ${AGENT_URL:http://localhost:8000}
