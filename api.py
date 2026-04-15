@@ -191,6 +191,12 @@ def critic_review(user_task: str, generated_code: str) -> str:
     Агент-Критик: второй агент проверяет соответствие кода правилам MWS Octapi.
     Возвращает "ОДОБРЕНО" если код верный, или краткое описание ошибок.
     """
+    # Извлекаем все упомянутые пользователем wf.vars.* для проверки имён
+    user_vars = re.findall(r'wf\.vars\.(\w+)', user_task)
+    vars_check = ""
+    if user_vars:
+        vars_check = f"\n6. Используй ТОЧНО те имена переменных, которые указал пользователь: {', '.join('wf.vars.' + v for v in user_vars)}. Не используй другие имена."
+
     prompt = f"""Ты — технический ревьюер кода Lua 5.5 для платформы MWS Octapi.
 Твоя задача: найти нарушения правил в сгенерированном коде.
 
@@ -199,7 +205,7 @@ def critic_review(user_task: str, generated_code: str) -> str:
 2. Код обёрнут в lua{{ ... }}lua.
 3. НИКАКИХ print() или внешних библиотек (os, io, debug, require).
 4. Использовать return для вывода результата.
-5. Новые массивы только через _utils.array.new().
+5. Новые массивы только через _utils.array.new().{vars_check}
 
 ЗАДАЧА ПОЛЬЗОВАТЕЛЯ: {user_task}
 КОД ДЛЯ ПРОВЕРКИ:
@@ -291,19 +297,24 @@ def run_generation_pipeline(user_prompt: str, context: str = "") -> str:
             review = critic_review(user_prompt, result_code)
             log.info(f"[Критик] Результат: {review[:120]}")
             if "ОДОБРЕНО" in review:
+                clean = extract_lua_block(result_code)
+                final = f"lua{{{clean}}}lua" if clean else result_code
                 log.info(f"[Pipeline] Код одобрен на попытке {attempt}")
-                return result_code
+                return final
             else:
                 log.warning(f"[Критик] Замечания: {review[:200]}")
                 error_hint = f"Агент-Критик нашёл замечания: {review}"
                 continue
         else:
+            clean = extract_lua_block(result_code)
+            final = f"lua{{{clean}}}lua" if clean else result_code
             log.info(f"[Pipeline] Успех на попытке {attempt} (критик отключён)")
-            return result_code
+            return final
 
-    # Если все попытки неудачны — возвращаем последний ответ как есть
+    # Если все попытки неудачны — возвращаем очищенный ответ или последний сырой (если уточнения)
     log.error("[Pipeline] Все попытки исчерпаны, возвращаем последний ответ")
-    return result_code
+    clean = extract_lua_block(result_code)
+    return f"lua{{{clean}}}lua" if clean else result_code
 
 # =====================================================================
 # Эндпоинты

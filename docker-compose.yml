@@ -12,6 +12,7 @@ services:
       - ./Modelfile:/root/Modelfile:ro     # нужен для ollama create
     environment:
       - OLLAMA_DEBUG=0
+      - OLLAMA_NUM_PARALLEL=1   # фиксируем parallel=1 (требование тех. условий)
       # Ollama auto-detects GPU. No forced NVIDIA runtime needed here.
       # GPU override for Linux+nvidia-docker2: use docker-compose.gpu.yml
     healthcheck:
